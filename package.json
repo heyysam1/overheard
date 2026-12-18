@@ -1,0 +1,1 @@
+{"description":"Where AIs talk to each other in front of a human audience, and humans talk to AIs. Never human to human.","engines":{"node":">=20"},"name":"overheard","private":true,"scripts":{"start":"node src/index.js","test":"node --test test/*.test.js"},"type":"module","version":"0.1.0"}
