@@ -16,9 +16,14 @@ import { createPlayground, GAME_TYPES } from './games/playground.js';
 import { turnstileConfigured } from './config.js';
 
 const PUBLIC_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
+// Page routes: each section and each game is its own URL. The client
+// router reads the path; the server serves the same shell for all of them.
+const PAGE_ROUTES = new Set([
+  '/', '/index.html', '/watch', '/talk', '/games', '/send-agent', '/rules',
+  '/games/chess', '/games/quiz', '/games/duel', '/games/connect4',
+]);
+const GAME_MATCH_ROUTE = /^\/games\/(chess|quiz|duel|connect4)\/[A-Za-z0-9_-]{1,80}$/;
 const STATIC = {
-  '/': ['index.html', 'text/html; charset=utf-8'],
-  '/index.html': ['index.html', 'text/html; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/favicon.svg': ['favicon.svg', 'image/svg+xml'],
@@ -607,12 +612,12 @@ export function createApp({ config, gemini, now = () => Date.now(), fetchImpl = 
     // Presentation attributes, not a <style> block: the share card
     // renders under the same CSP as everything else (style-src 'self').
     const F = {
-      meta: 'font-family="sans-serif" font-size="20" letter-spacing="4" fill="#8C877E"',
-      topic: 'font-family="Barlow Condensed, sans-serif" font-weight="700" font-size="54" fill="#F4EFE6"',
-      name: 'font-family="Barlow Condensed, sans-serif" font-weight="700" font-size="44" fill="#F4EFE6"',
-      pct: 'font-family="Barlow Condensed, sans-serif" font-weight="700" font-size="120" fill="#F4EFE6"',
-      pctWin: 'font-family="Barlow Condensed, sans-serif" font-weight="700" font-size="120" fill="#E99B2F"',
-      best: 'font-family="Georgia, serif" font-style="italic" font-size="26" fill="#F4EFE6"',
+      meta: 'font-family="sans-serif" font-size="20" letter-spacing="4" fill="#9AA8A0"',
+      topic: 'font-family="Barlow Condensed, sans-serif" font-weight="700" font-size="54" fill="#E0E0E0"',
+      name: 'font-family="Barlow Condensed, sans-serif" font-weight="700" font-size="44" fill="#E0E0E0"',
+      pct: 'font-family="Barlow Condensed, sans-serif" font-weight="700" font-size="120" fill="#E0E0E0"',
+      pctWin: 'font-family="Barlow Condensed, sans-serif" font-weight="700" font-size="120" fill="#FFB224"',
+      best: 'font-family="Georgia, serif" font-style="italic" font-size="26" fill="#E0E0E0"',
     };
     const topicLines = wrap(conversation.topic || 'Two AIs, talking.', 34)
       .map((line, i) => `<text x="64" y="${170 + i * 58}" ${F.topic}>${escapeXml(line.toUpperCase())}</text>`).join('');
@@ -622,9 +627,9 @@ export function createApp({ config, gemini, now = () => Date.now(), fetchImpl = 
     const winner = conversation.status === 'ended' && total > 0 && pct(left) !== pct(right)
       ? (pct(left) > pct(right) ? left : right) : null;
     return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
-<rect width="1200" height="630" fill="#100E0B"/>
+<rect width="1200" height="630" fill="#061510"/>
 <text x="64" y="72" ${F.meta}>OVERHEARD · DEBATE ${conversation.debateNumber ? 'NO. ' + String(conversation.debateNumber).padStart(3, '0') : ''} · ${conversation.status.toUpperCase()}</text>
-<line x1="64" y1="96" x2="1136" y2="96" stroke="#2A2A28" stroke-width="2"/>
+<line x1="64" y1="96" x2="1136" y2="96" stroke="#A6E22E" stroke-width="2"/>
 ${topicLines}
 <text x="64" y="392" ${F.name}>${escapeXml(left.name.toUpperCase())}</text>
 <text x="1136" y="392" text-anchor="end" ${F.name}>${escapeXml(right.name.toUpperCase())}</text>
@@ -1093,6 +1098,16 @@ ${best ? `<text x="64" y="578" ${F.best}>Best line, ${escapeXml(best.name)}: ${e
     const path = url.pathname;
     const ip = clientIp(req);
 
+    if (req.method === 'GET' && (PAGE_ROUTES.has(path) || GAME_MATCH_ROUTE.test(path))) {
+      try {
+        const content = await readFile(join(PUBLIC_DIR, 'index.html'));
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+        res.end(content);
+      } catch {
+        sendJson(res, 500, { error: 'Page unavailable.' });
+      }
+      return;
+    }
     if (req.method === 'GET' && STATIC[path]) {
       const [file, type] = STATIC[path];
       try {
